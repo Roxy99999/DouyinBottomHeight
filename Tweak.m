@@ -1,6 +1,6 @@
 //
 //  DouyinBottomHeight
-//  抖音底部自定义 TabBar：保留图标文字高度，只把底部黑色安全区压到 6pt。
+//  抖音底部自定义 TabBar：保留图标文字高度，只把底部黑色安全区压到 10pt。
 //
 //  目标形态：TrollFools 注入用的独立 dylib。
 //  - 不依赖 CydiaSubstrate / Substitute / PreferenceLoader
@@ -15,10 +15,10 @@
 
 // 单位是 pt（point），不是 px。
 // 保留底栏本身的 49pt 内容高度（图标/文字），只把下面那条黑的安全区
-// 从系统默认的 34pt 压到 6pt。整条底栏总高度 = 49 + 6 = 55pt。
-static CGFloat const kDYBHBottomSafeArea = 6.0;
+// 从系统默认的 34pt 压到 10pt。整条底栏总高度 = 49 + 10 = 59pt。
+static CGFloat const kDYBHBottomSafeArea = 10.0;
 static CGFloat const kDYBHTabContentHeight = 49.0;
-static CGFloat const kDYBHTotalBarHeight = 55.0;  // kDYBHTabContentHeight + kDYBHBottomSafeArea
+static CGFloat const kDYBHTotalBarHeight = 59.0;  // kDYBHTabContentHeight + kDYBHBottomSafeArea
 
 static char kDYBHAdjustingKey;
 
@@ -46,7 +46,7 @@ static void DYBHSetAdjusting(id obj, BOOL value) {
 
 // 抖音 ABTest 里的底栏配置：
 //   content_height                  = 底栏内容高度（图标文字所在区域，正常 49pt）
-//   custom_safe_area_bottom_offet   = 底部安全区高度（0 表示完全去掉黑条；这里要 6pt）
+//   custom_safe_area_bottom_offet   = 底部安全区高度（0 表示完全去掉黑条；这里要 10pt）
 // 注意字段名 offet 是抖音/上游自己拼错的，照抄。
 static NSDictionary *DYBHPatchedABTestData(NSDictionary *data) {
     if (![data isKindOfClass:[NSDictionary class]]) return data;
@@ -95,7 +95,7 @@ static void DYBHApplyABTestIfPossible(void) {
     ((void (*)(id, SEL, id))objc_msgSend)(manager, setSel, patched);
 }
 
-// ---------- 拦截 1：ABTest 数据，把安全区从 34pt 改成 6pt ----------
+// ---------- 拦截 1：ABTest 数据，把安全区从 34pt 改成 10pt ----------
 static void DYBHSetABTestData(id self, SEL _cmd, id data) {
     id patched = DYBHPatchedABTestData(data);
     if (kDYBHOrigABTestSetData) {

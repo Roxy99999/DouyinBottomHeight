@@ -1,6 +1,6 @@
 # DouyinBottomHeight
 
-把 iOS 抖音底部那条**自绘 TabBar 下面的黑色安全区**压到 **6pt**，同时保留底栏图标和文字。
+把 iOS 抖音底部那条**自绘 TabBar 下面的黑色安全区**压到 **10pt**，同时保留底栏图标和文字。
 
 这不是越狱插件，是 **TrollFools 注入用独立 dylib**：
 
@@ -12,15 +12,15 @@
 ## 效果
 
 - 底栏图标 / 文字保持正常 49pt 高度，不被裁掉
-- 底栏下方原本 34pt 的黑色安全区变成 6pt
-- 整条底栏总高度 = 49pt + 6pt = **55pt**
+- 底栏下方原本 34pt 的黑色安全区变成 10pt
+- 整条底栏总高度 = 49pt + 10pt = **59pt**
 
 第一版曾把整条 TabBar 压到 6pt，导致图标文字全部被裁掉；现在改成只压安全区。
 
 ## 单位
 
 **pt（point）**，不是 px。iOS 所有布局坐标都是 pt。
-6pt 在 3x 屏上是 18 个物理像素。
+10pt 在 3x 屏上是 30 个物理像素。
 
 ## 原理
 
@@ -30,8 +30,8 @@
 
 1. 给 `AWEABTestManager` 的 `abTestData` 注入 `hp_tab_bar_custom_height_config`：
    - `content_height` 保留 49pt（图标文字区）
-   - `custom_safe_area_bottom_offet` 设为 6pt（黑条高度）
-2. hook `AWENormalModeTabBar` 的 `layoutSubviews` / `setFrame:`，把超过 55pt 的部分裁掉，防止客户端后续布局把安全区改回去。
+   - `custom_safe_area_bottom_offet` 设为 10pt（黑条高度）
+2. hook `AWENormalModeTabBar` 的 `layoutSubviews` / `setFrame:`，把超过 59pt 的部分裁掉，防止客户端后续布局把安全区改回去。
 
 ## 使用
 
