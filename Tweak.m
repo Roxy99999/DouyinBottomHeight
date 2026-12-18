@@ -16,7 +16,7 @@
 // 单位是 pt（point），不是 px。iOS 布局坐标全部是 pt。
 static CGFloat const kDYBHTargetHeight = 6.0;
 
-static void *const kDYBHAdjustingKey = &kDYBHAdjustingKey;
+static char kDYBHAdjustingKey;
 
 static IMP kDYBHOrigTabBarLayout = NULL;
 static IMP kDYBHOrigTabBarSetFrame = NULL;
