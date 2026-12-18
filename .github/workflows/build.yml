@@ -1,0 +1,62 @@
+name: Build DouyinBottomHeight (TrollFools dylib)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Theos 构建动态库时仍会调用 ldid 做签名占位；TrollFools 注入后会整体重签。
+      - name: Install ldid (prebuilt)
+        run: |
+          mkdir -p "$HOME/.ffstools"
+          curl -fsSL -o "$HOME/.ffstools/ldid" \
+            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
+          chmod +x "$HOME/.ffstools/ldid"
+          echo "$HOME/.ffstools" >> "$GITHUB_PATH"
+          test -x "$HOME/.ffstools/ldid"
+          python3 --version
+
+      - name: Install Theos (SDK included as submodule)
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Build dylib
+        run: |
+          set -o pipefail
+          make clean || true
+          make 2>&1 | tee build.log
+          test -s .theos/obj/debug/DouyinBottomHeight.dylib
+
+      - name: Verify standalone dylib (no jailbreak deps)
+        run: |
+          DYLIB=.theos/obj/debug/DouyinBottomHeight.dylib
+          echo "=== file ==="
+          file "$DYLIB"
+          echo "=== arch ==="
+          lipo -info "$DYLIB"
+          echo "=== linked libraries ==="
+          otool -L "$DYLIB"
+          if otool -L "$DYLIB" | grep -Ei 'libsubstrate|libsubstituted|/var/jb|MobileSubstrate'; then
+            echo "::error::dylib has jailbreak-only dependency — not usable with TrollFools"
+            exit 1
+          fi
+          if ! lipo -info "$DYLIB" | grep -q 'arm64'; then
+            echo "::error::missing arm64 slice"
+            exit 1
+          fi
+
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: DouyinBottomHeight-dylib
+          path: .theos/obj/debug/DouyinBottomHeight.dylib
+          if-no-files-found: error
