@@ -32,12 +32,12 @@ static void DYBHSwizzle(Class cls, SEL sel, IMP replacement, IMP *originalOut) {
 }
 
 static BOOL DYBHIsAdjusting(id obj) {
-    NSNumber *v = objc_getAssociatedObject(obj, kDYBHAdjustingKey);
+    NSNumber *v = objc_getAssociatedObject(obj, &kDYBHAdjustingKey);
     return v.boolValue;
 }
 
 static void DYBHSetAdjusting(id obj, BOOL value) {
-    objc_setAssociatedObject(obj, kDYBHAdjustingKey, @(value), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(obj, &kDYBHAdjustingKey, @(value), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 // 抖音的 ABTest 配置里，这个 key 直接控制底栏内容高度。
