@@ -34,7 +34,14 @@ jobs:
           set -o pipefail
           make clean || true
           make 2>&1 | tee build.log
-          test -s .theos/obj/debug/DouyinBottomHeight.dylib
+          DYLIB=.theos/obj/debug/DouyinBottomHeight.dylib
+          test -s "$DYLIB"
+          # TrollFools 注入后 dylib 放在 App 的 Frameworks 里；Theos 默认 ID 是 /usr/lib/...，
+          # 必须改成 @rpath，否则 App 会去不存在的 /usr/lib 找库。
+          install_name_tool -id @rpath/DouyinBottomHeight.dylib "$DYLIB"
+          ldid -S "$DYLIB"
+          echo "=== install name ==="
+          otool -D "$DYLIB"
 
       - name: Verify standalone dylib (no jailbreak deps)
         run: |
@@ -45,6 +52,10 @@ jobs:
           lipo -info "$DYLIB"
           echo "=== linked libraries ==="
           otool -L "$DYLIB"
+          if ! otool -D "$DYLIB" | grep -q '@rpath/DouyinBottomHeight.dylib'; then
+            echo "::error::dylib install name is not @rpath — TrollFools injection may fail to load"
+            exit 1
+          fi
           if otool -L "$DYLIB" | grep -Ei 'libsubstrate|libsubstituted|/var/jb|MobileSubstrate'; then
             echo "::error::dylib has jailbreak-only dependency — not usable with TrollFools"
             exit 1
