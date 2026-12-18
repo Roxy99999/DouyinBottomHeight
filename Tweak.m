@@ -1,11 +1,11 @@
 //
 //  DouyinBottomHeight
-//  抖音底部自定义 TabBar 高度调整为 6pt。
+//  抖音底部自定义 TabBar：保留图标文字高度，只把底部黑色安全区压到 6pt。
 //
 //  目标形态：TrollFools 注入用的独立 dylib。
 //  - 不依赖 CydiaSubstrate / Substitute / PreferenceLoader
 //  - 不写 /var/jb，不注入 SpringBoard，不需要越狱
-//  - 只用 Objective-C runtime 的 method_exchangeImplementations
+//  - 只用 Objective-C runtime 做方法替换
 //
 
 #import <Foundation/Foundation.h>
@@ -13,8 +13,12 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 
-// 单位是 pt（point），不是 px。iOS 布局坐标全部是 pt。
-static CGFloat const kDYBHTargetHeight = 6.0;
+// 单位是 pt（point），不是 px。
+// 保留底栏本身的 49pt 内容高度（图标/文字），只把下面那条黑的安全区
+// 从系统默认的 34pt 压到 6pt。整条底栏总高度 = 49 + 6 = 55pt。
+static CGFloat const kDYBHBottomSafeArea = 6.0;
+static CGFloat const kDYBHTabContentHeight = 49.0;
+static CGFloat const kDYBHTotalBarHeight = 55.0;  // kDYBHTabContentHeight + kDYBHBottomSafeArea
 
 static char kDYBHAdjustingKey;
 
@@ -40,21 +44,29 @@ static void DYBHSetAdjusting(id obj, BOOL value) {
     objc_setAssociatedObject(obj, &kDYBHAdjustingKey, @(value), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// 抖音的 ABTest 配置里，这个 key 直接控制底栏内容高度。
-// 同时打 ABTest + 视图 frame 两条路，避免某一版客户端不吃其中一条。
+// 抖音 ABTest 里的底栏配置：
+//   content_height                  = 底栏内容高度（图标文字所在区域，正常 49pt）
+//   custom_safe_area_bottom_offet   = 底部安全区高度（0 表示完全去掉黑条；这里要 6pt）
+// 注意字段名 offet 是抖音/上游自己拼错的，照抄。
 static NSDictionary *DYBHPatchedABTestData(NSDictionary *data) {
     if (![data isKindOfClass:[NSDictionary class]]) return data;
 
-    NSMutableDictionary * patched = [data mutableCopy];
+    NSMutableDictionary *patched = [data mutableCopy];
     id existing = patched[@"hp_tab_bar_custom_height_config"];
     NSMutableDictionary *config = [existing isKindOfClass:[NSDictionary class]]
         ? [existing mutableCopy]
         : [NSMutableDictionary dictionary];
 
+    // 保留客户端已有的 content_height；没有或明显异常时回落到 49pt。
+    id contentHeight = config[@"content_height"];
+    CGFloat parsedContent = [contentHeight respondsToSelector:@selector(doubleValue)]
+        ? [contentHeight doubleValue] : 0.0;
+    if (!(parsedContent >= 40.0 && parsedContent <= 70.0)) {
+        config[@"content_height"] = @(kDYBHTabContentHeight);
+    }
+
     config[@"enabled"] = @YES;
-    config[@"content_height"] = @(kDYBHTargetHeight);
-    // 抖音这个字段名原样就是 offet（拼错），跟随上游实现。
-    config[@"custom_safe_area_bottom_offet"] = @0;
+    config[@"custom_safe_area_bottom_offet"] = @(kDYBHBottomSafeArea);
     config[@"custom_safe_area_bottom_offset_black_set"] = @[];
     config[@"custom_tab_bar_height_black_set"] = @[];
     if (!config[@"overlap_height"]) config[@"overlap_height"] = @14;
@@ -83,7 +95,7 @@ static void DYBHApplyABTestIfPossible(void) {
     ((void (*)(id, SEL, id))objc_msgSend)(manager, setSel, patched);
 }
 
-// ---------- 拦截 1：ABTest 数据源，让抖音自己按 6pt 排版 ----------
+// ---------- 拦截 1：ABTest 数据，把安全区从 34pt 改成 6pt ----------
 static void DYBHSetABTestData(id self, SEL _cmd, id data) {
     id patched = DYBHPatchedABTestData(data);
     if (kDYBHOrigABTestSetData) {
@@ -91,7 +103,7 @@ static void DYBHSetABTestData(id self, SEL _cmd, id data) {
     }
 }
 
-// ---------- 拦截 2：底栏 layoutSubviews，按 6pt 定高并贴底 ----------
+// ---------- 拦截 2：视图兜底，裁掉多余的底部黑条，不动图标 ----------
 static void DYBHTabBarLayoutSubviews(id self, SEL _cmd) {
     if (kDYBHOrigTabBarLayout) {
         ((void (*)(id, SEL))kDYBHOrigTabBarLayout)(self, _cmd);
@@ -102,38 +114,26 @@ static void DYBHTabBarLayoutSubviews(id self, SEL _cmd) {
 
     DYBHSetAdjusting(bar, YES);
     @try {
-        // 抖音自己有 desiredHeight 属性时优先走它，比直接改 frame 稳。
-        SEL desiredSel = @selector(setDesiredHeight:);
-        if ([bar respondsToSelector:desiredSel]) {
-            ((void (*)(id, SEL, CGFloat))objc_msgSend)(bar, desiredSel, kDYBHTargetHeight);
-        }
-
         CGRect frame = bar.frame;
-        if (fabs(frame.size.height - kDYBHTargetHeight) > 0.5) {
-            frame.size.height = kDYBHTargetHeight;
-            UIView *superview = bar.superview;
-            if (superview) {
-                frame.origin.y = CGRectGetHeight(superview.bounds) - kDYBHTargetHeight;
-            }
+        // 只把超过 49+6 的那段（系统安全区）裁掉；49pt 图标区原样保留。
+        if (bar.superview && frame.size.height > kDYBHTotalBarHeight + 0.5) {
+            frame.size.height = kDYBHTotalBarHeight;
+            frame.origin.y = CGRectGetHeight(bar.superview.bounds) - kDYBHTotalBarHeight;
             bar.frame = frame;
         }
-
-        // 只留 6pt 高，超出的按钮/文字裁掉，视觉上就是一条细边。
-        bar.clipsToBounds = YES;
     } @finally {
         DYBHSetAdjusting(bar, NO);
     }
 }
 
-// ---------- 拦截 3：底栏 setFrame:，防止客户端后续布局把高度改回去 ----------
 static void DYBHTabBarSetFrame(id self, SEL _cmd, CGRect frame) {
     UIView *bar = (UIView *)self;
     if ([bar isKindOfClass:[UIView class]] &&
         !DYBHIsAdjusting(bar) &&
         bar.superview &&
-        frame.size.height > kDYBHTargetHeight + 0.5) {
-        frame.size.height = kDYBHTargetHeight;
-        frame.origin.y = CGRectGetHeight(bar.superview.bounds) - kDYBHTargetHeight;
+        frame.size.height > kDYBHTotalBarHeight + 0.5) {
+        frame.size.height = kDYBHTotalBarHeight;
+        frame.origin.y = CGRectGetHeight(bar.superview.bounds) - kDYBHTotalBarHeight;
     }
 
     if (kDYBHOrigTabBarSetFrame) {
